@@ -26,7 +26,10 @@ export function makeHandler(getStripe = stripeClient) {
     if (req.method === 'OPTIONS') return res.status(allowed ? 204 : 403).end();
     if (!allowed) return res.status(403).json({ error: 'Origin not allowed.' });
     if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed.' });
-    if (process.env.VERCEL_ENV !== 'preview' || !/^(sk|rk)_test_/.test(process.env.STRIPE_SECRET_KEY || '')) return res.status(503).json({ error: 'Parts checkout is in sandbox development.' });
+    const key = process.env.STRIPE_SECRET_KEY || '';
+    const sandbox = process.env.VERCEL_ENV === 'preview' && /^(sk|rk)_test_/.test(key);
+    const live = process.env.VERCEL_ENV === 'production' && process.env.STRIPE_CHECKOUT_ENABLED === 'true' && /^(sk|rk)_live_/.test(key);
+    if (!sandbox && !live) return res.status(503).json({ error: 'Parts checkout is in sandbox development.' });
     if (req.body?.quantity !== 1) return res.status(400).json({ error: 'Only single-kit shipping is configured.' });
     const origin = req.headers?.origin;
     if (!origin || !origin.startsWith('https://')) return res.status(400).json({ error: 'Valid website origin required.' });
@@ -37,7 +40,7 @@ export function makeHandler(getStripe = stripeClient) {
       if (url.protocol !== 'https:' || url.hostname !== 'checkout.stripe.com') throw new Error('Invalid checkout URL');
       return res.status(200).json({ checkoutUrl: session.url, orderReference: reference });
     } catch {
-      return res.status(502).json({ error: 'Unable to start test checkout.' });
+      return res.status(502).json({ error: 'Unable to start checkout.' });
     }
   };
 }
