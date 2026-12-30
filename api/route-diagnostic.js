@@ -12,7 +12,16 @@ export default async function handler(req, res) {
     const response = await fetch(url, options);
     const data = await response.json().catch(() => ({}));
     const origin = JSON.parse(options.body).origin.address === BUSINESS_RULES.originAddress ? 'hico' : 'depot';
-    attempts.push({origin, status:response.status, providerStatus:safe(data?.error?.status),
+    const message = String(data?.error?.message || '');
+    const diagnostics = [];
+    if (/billing/i.test(message)) diagnostics.push('billing');
+    if (/payment|credit card|suspended/i.test(message)) diagnostics.push('payment_or_suspension');
+    if (/api key.*(invalid|not valid|expired)/i.test(message)) diagnostics.push('key_invalid');
+    if (/not (authorized|enabled)|has not been used|is disabled|enable it/i.test(message)) diagnostics.push('api_not_enabled_or_authorized');
+    if (/refer(r)?er|ip address|restriction|not allowed|blocked/i.test(message)) diagnostics.push('key_restriction');
+    if (/quota|limit exceeded|resource exhausted/i.test(message)) diagnostics.push('quota');
+    const redacted = message.replace(/AIza[\w-]+/g, '[REDACTED]').replace(/\b\d{5,}\b/g, '[ID]').replace(/\b(?:\d{1,3}\.){3}\d{1,3}\b/g,'[IP]').slice(0,500);
+    attempts.push({origin, status:response.status, providerStatus:safe(data?.error?.status), diagnostics, message:redacted,
       reasons:(Array.isArray(data?.error?.details)?data.error.details:[]).map(x=>safe(x?.reason)).filter(Boolean),
       routeCount:Array.isArray(data?.routes)?data.routes.length:0,
       distanceMeters:Number.isFinite(data?.routes?.[0]?.distanceMeters)?data.routes[0].distanceMeters:undefined});
